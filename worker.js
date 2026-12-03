@@ -328,15 +328,89 @@ export default {
                   return new THREE.CanvasTexture(canvas);
               }
 
+              // === 粒子太阳（参考提供的点云渲染：球壳粒子 + 游走 + 叠加发光） ===
+              const SUN_VERT = [
+                  'attribute float aSize;',
+                  'attribute vec4 aShift;',
+                  'varying vec3 vColor;',
+                  'uniform float uTime;',
+                  'uniform float uRadius;',
+                  'uniform vec3 uColorA;',
+                  'uniform vec3 uColorB;',
+                  'uniform float uPointSize;',
+                  'uniform float uScale;',
+                  'void main() {',
+                  '  float t = uTime;',
+                  '  float moveT = mod(aShift.x + aShift.z * t, 6.2831853);',
+                  '  float moveS = mod(aShift.y + aShift.z * t, 6.2831853);',
+                  '  vec3 p = position + vec3(cos(moveS) * sin(moveT), cos(moveT), sin(moveS) * sin(moveT)) * aShift.w;',
+                  '  float d = clamp(length(position) / uRadius, 0.0, 1.0);',
+                  '  vColor = mix(uColorA, uColorB, d);',
+                  '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
+                  '  gl_Position = projectionMatrix * mv;',
+                  '  gl_PointSize = uPointSize * aSize * (uScale / max(0.1, -mv.z));',
+                  '}'
+              ].join('\n');
+
+              const SUN_FRAG = [
+                  'varying vec3 vColor;',
+                  'void main() {',
+                  '  float d = length(gl_PointCoord - 0.5);',
+                  '  float a = smoothstep(0.5, 0.1, d);',
+                  '  if (a <= 0.0) discard;',
+                  '  gl_FragColor = vec4(vColor, a);',
+                  '}'
+              ].join('\n');
+
+              function createParticleSun(radius, colorHex) {
+                  const count = 10000;
+                  const positions = new Float32Array(count * 3);
+                  const sizes = new Float32Array(count);
+                  const shifts = new Float32Array(count * 4);
+                  const dir = new THREE.Vector3();
+
+                  for (let i = 0; i < count; i++) {
+                      dir.randomDirection().multiplyScalar(radius * (0.85 + Math.random() * 0.15));
+                      positions[i * 3] = dir.x;
+                      positions[i * 3 + 1] = dir.y;
+                      positions[i * 3 + 2] = dir.z;
+                      sizes[i] = Math.random() * 1.5 + 0.5;
+                      shifts[i * 4] = Math.random() * Math.PI;
+                      shifts[i * 4 + 1] = Math.random() * Math.PI * 2;
+                      shifts[i * 4 + 2] = (Math.random() * 0.9 + 0.1) * Math.PI * 0.1;
+                      shifts[i * 4 + 3] = (Math.random() * 0.9 + 0.1) * radius * 0.1;
+                  }
+
+                  const geo = new THREE.BufferGeometry();
+                  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
+                  geo.setAttribute('aShift', new THREE.Float32BufferAttribute(shifts, 4));
+
+                  const base = new THREE.Color(colorHex);
+                  const uniforms = {
+                      uTime: { value: 0 },
+                      uRadius: { value: radius },
+                      uColorA: { value: base.clone().lerp(new THREE.Color('#ffffff'), 0.2) },
+                      uColorB: { value: base.clone().lerp(new THREE.Color('#000000'), 0.3) },
+                      uPointSize: { value: 0.15 },
+                      uScale: { value: 400 }
+                  };
+
+                  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
+                      vertexShader: SUN_VERT,
+                      fragmentShader: SUN_FRAG,
+                      uniforms: uniforms,
+                      transparent: true,
+                      depthWrite: false,
+                      depthTest: false,
+                      blending: THREE.AdditiveBlending
+                  }));
+                  points.userData.sunUniforms = uniforms;
+                  return points;
+              }
+
               // --- 中心的太阳 ---
-              const sunGeometry = new THREE.SphereGeometry(2.5, 64, 64);
-              const sunMaterial = new THREE.MeshStandardMaterial({ 
-                  map: createTexture('#ffaa00', true),
-                  emissive: 0xff5500,
-                  emissiveIntensity: 1.5,
-                  roughness: 0.4
-              });
-              const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+              const sun = createParticleSun(2.5, '#ffaa00');
               scene.add(sun);
 
               // --- 星球数据配置 ---
@@ -469,8 +543,10 @@ export default {
                   
 
 
-                  // 太阳自转
+                  // 太阳自转（粒子太阳：自转 + 更新游走 uniform）
                   sun.rotation.y += 0.002;
+                  sun.userData.sunUniforms.uTime.value = time * Math.PI;
+                  sun.userData.sunUniforms.uScale.value = renderer.domElement.height * 0.5;
 
                   // 土星自转（土星环作为子对象会跟着一起转）
                   saturn.rotation.y += 0.003;
