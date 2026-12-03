@@ -297,14 +297,14 @@ export default {
                   '  float d = clamp(length(position) / uRadius, 0.0, 1.0); vColor = mix(uColorA, uColorB, d);',
                   '  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = uPointSize * aSize * (uScale / max(0.1, -mv.z));',
                   '}'
-              ].join('\n');
+              ].join('\\n');
 
               const SUN_FRAG = [
                   'varying vec3 vColor;',
                   'void main() {',
                   '  float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.1, d); if (a <= 0.0) discard; gl_FragColor = vec4(vColor, a);',
                   '}'
-              ].join('\n');
+              ].join('\\n');
 
               function createParticleSun(radius, colorHex) {
                   const count = 10000;
