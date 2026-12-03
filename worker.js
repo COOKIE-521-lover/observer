@@ -118,7 +118,6 @@ export default {
                   const styleMap = { ocean: 0, crystal: 1, desert: 2, nebula: 3, forest: 4, lava: 5 };
                   const base = new THREE.Color(baseHex);
 
-                  // 用字符串种子生成浮点种子
                   let h = 0;
                   for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
                   const seed = (h % 1000) / 1000 * 10.0;
@@ -212,7 +211,6 @@ export default {
                               }
                             }
 
-                            // 基础方向光照
                             float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
                             col *= 0.4 + 0.6 * diff;
                             gl_FragColor = vec4(col, 1.0);
@@ -237,7 +235,7 @@ export default {
                   return new THREE.Mesh(geo, mat);
               }
 
-              // --- 新版 createBandedPlanet（保留，仅这一份） ---
+              // --- 新版 createBandedPlanet（返回 material） ---
               function createBandedPlanet(baseHex, size, seed, style) {
                   const group = new THREE.Group();
 
@@ -255,9 +253,7 @@ export default {
                   const atmosphere = createAtmosphere(size, baseHex);
                   group.add(atmosphere);
 
-                  hit.userData.planetMaterial = material;
-
-                  return { group, hit };
+                  return { group, hit, material };
               }
 
               // --- 土星纹理 ---
@@ -377,7 +373,7 @@ export default {
               const tooltip = document.getElementById('tooltip');
 
               planetsData.forEach(data => {
-                  const { group, hit } = createBandedPlanet(
+                  const { group, hit, material } = createBandedPlanet(
                       data.color,
                       data.size,
                       data.name + '|' + data.color,
@@ -388,7 +384,7 @@ export default {
                   scene.add(group);
                   planetGroups.push(group);
                   planets.push(hit);
-                  planetMaterials.push(hit.userData.planetMaterial);
+                  planetMaterials.push(material);
               });
 
               // --- 土星 ---
@@ -470,7 +466,6 @@ export default {
                       planet.position.y += Math.sin(time * 2 + index) * 0.005;
                   });
 
-                  // 让星球表面纹理随时间缓慢流动
                   planetMaterials.forEach(mat => {
                       if (mat.uniforms && mat.uniforms.uTime) {
                           mat.uniforms.uTime.value = time;
