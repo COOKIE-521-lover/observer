@@ -177,95 +177,7 @@ function createBandedPlanet(baseHex, size, seed, style) {
                   return new THREE.Mesh(geo, mat);
               }
 
-              function createBandedPlanet(baseHex, size, seed) {
-                  const group = new THREE.Group();
-                  const hit = new THREE.Mesh(
-                      new THREE.SphereGeometry(size * 1.1, 16, 16),
-                      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-                  );
-                  group.add(hit);
-
-                  const base = new THREE.Color(baseHex);
-                  const colZoneLight = base.clone().lerp(new THREE.Color('#ffffff'), 0.55);
-                  const colZoneDark  = base.clone();
-                  const colBeltBase  = base.clone().multiplyScalar(0.72);
-                  const colBeltDeep  = base.clone().multiplyScalar(0.4);
-                  const colPolar     = new THREE.Color('#787878');
-
-                  let h = 0;
-                  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-                  const ox = (h % 100) * 0.137;
-                  const oy = ((h >> 3) % 100) * 0.137;
-                  const oz = ((h >> 6) % 100) * 0.137;
-
-                  const surfCount = 6000;
-                  const surfPos = [], surfCol = [];
-                  for (let i = 0; i < surfCount; i++) {
-                      const r = size * (0.99 + Math.random() * 0.02);
-                      const theta = Math.random() * Math.PI * 2;
-                      const phi = Math.acos(2 * Math.random() - 1);
-                      const x = r * Math.sin(phi) * Math.cos(theta);
-                      const y = r * Math.sin(phi) * Math.sin(theta);
-                      const z = r * Math.cos(phi);
-                      surfPos.push(x, y, z);
-
-                      const lat = y / size;
-                      const latNL = Math.sign(lat) * Math.pow(Math.abs(lat), 1.4);
-                      const noiseBase = noise3D(x * 1.5 + ox, y * 0.4 + oy, z * 1.5 + oz) * 2 - 1;
-                      const signal = Math.sin(latNL * 12.0 + noiseBase * 1.2);
-                      const dist = Math.abs(lat);
-                      const c = new THREE.Color();
-
-                      if (dist > 0.85) {
-                          c.copy(colZoneDark).lerp(colPolar, (dist - 0.85) * 4.0);
-                          c.multiplyScalar(0.9 + Math.random() * 0.2);
-                      } else if (signal > 0.1) {
-                          const brightness = (dist < 0.15) ? 1.0 : signal;
-                          c.copy(colZoneDark).lerp(colZoneLight, brightness * 0.8);
-                          if (noiseBase > 0.6) c.lerp(colBeltBase, 0.15);
-                      } else {
-                          const depth = Math.abs(signal);
-                          if (dist > 0.15 && dist < 0.45) {
-                              c.copy(colBeltBase).lerp(colBeltDeep, depth * 0.8 + 0.2);
-                          } else {
-                              c.copy(colBeltBase).lerp(colBeltDeep, depth * 0.5);
-                          }
-                      }
-                      const depthFactor = (r - size * 0.99) / (size * 0.02);
-                      c.multiplyScalar(0.8 + depthFactor * 0.4);
-                      surfCol.push(c.r, c.g, c.b);
-                  }
-                  const surfGeo = new THREE.BufferGeometry();
-                  surfGeo.setAttribute('position', new THREE.Float32BufferAttribute(surfPos, 3));
-                  surfGeo.setAttribute('color', new THREE.Float32BufferAttribute(surfCol, 3));
-                  group.add(new THREE.Points(surfGeo, new THREE.PointsMaterial({
-                      size: size * 0.08, vertexColors: true, transparent: true, opacity: 0.95, sizeAttenuation: true
-                  })));
-
-                  const hazeCount = 3000;
-                  const hazePos = [], hazeCol = [];
-                  const colHaze = new THREE.Color('#ffffff');
-                  const colGold = base.clone().lerp(new THREE.Color('#ffffff'), 0.4);
-                  for (let i = 0; i < hazeCount; i++) {
-                      const r = size * (1.02 + Math.random() * 0.04);
-                      const theta = Math.random() * Math.PI * 2;
-                      const phi = Math.acos(2 * Math.random() - 1);
-                      hazePos.push(r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi));
-                      const hc = new THREE.Color().copy(colHaze).lerp(colGold, 0.3);
-                      hazeCol.push(hc.r, hc.g, hc.b);
-                  }
-                  const hazeGeo = new THREE.BufferGeometry();
-                  hazeGeo.setAttribute('position', new THREE.Float32BufferAttribute(hazePos, 3));
-                  hazeGeo.setAttribute('color', new THREE.Float32BufferAttribute(hazeCol, 3));
-                  group.add(new THREE.Points(hazeGeo, new THREE.PointsMaterial({
-                      size: size * 0.12, vertexColors: true, transparent: true, opacity: 0.25, sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false
-                  })));
-
-                  const wireGeo = new THREE.WireframeGeometry(new THREE.SphereGeometry(size * 1.02, 20, 10));
-                  group.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: '#c29b61', transparent: true, opacity: 0.05 })));
-
-                  return { group, hit };
-              }
+          
 
               // --- 土星纹理 ---
               function createSaturnTexture() {
@@ -357,23 +269,23 @@ function createBandedPlanet(baseHex, size, seed, style) {
               const sun = createParticleSun(2.5, '#ffaa00');
               scene.add(sun);
 
-              const planetsData = [
-                  { name: "哔哩哔哩", url: "https://bilibili.com",  style: 'ocean',color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
-                  { name: "GitHub", url: "https://github.com/COOKIE-521-lover", color: '#ffffff', size: 0.7, x: -6, y: 5, z: -2 },
-                  { name: "个人博客", url: "/blog", color: '#ff6600', size: 0.8, x: 5, y: -6, z: 7 },
-                  { name: "联系我", url: "mailto:test@test.com", color: '#2ecc71', size: 0.6, x: -8, y: -4, z: -5 },
-                  { name: "关于我", url: "#", color: '#9b59b6', size: 1.0, x: 0, y: 9, z: -7 },
-                  { name: "待探索", url: "", color: '#e91e63', size: 0.8, x: 10, y: -2, z: 8 },
-                  { name: "待探索", url: "", color: '#03a9f4', size: 0.9, x: -3, y: 12, z: 4 },
-                  { name: "待探索", url: "", color: '#ff9800', size: 0.7, x: 6, y: 8, z: -9 },
-                  { name: "待探索", url: "", color: '#4caf50', size: 0.8, x: -12, y: -3, z: -4 },
-                  { name: "待探索", url: "", color: '#ffc107', size: 0.6, x: 4, y: -11, z: -5 },
-                  { name: "待探索", url: "", color: '#673ab7', size: 0.9, x: -9, y: 2, z: 10 },
-                  { name: "待探索", url: "", color: '#00bcd4', size: 0.7, x: 13, y: 4, z: -2 },
-                  { name: "待探索", url: "", color: '#f44336', size: 0.8, x: -5, y: -9, z: 8 },
-                  { name: "待探索", url: "", color: '#8bc34a', size: 0.6, x: 2, y: 6, z: 13 },
-                  { name: "待探索", url: "", color: '#ff5722', size: 0.9, x: -14, y: 6, z: -6 }
-              ];
+            const planetsData = [
+    { name: "哔哩哔哩", url: "https://bilibili.com", style: 'ocean', color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
+    { name: "GitHub", url: "https://github.com/COOKIE-521-lover", style: 'crystal', color: '#ffffff', size: 0.7, x: -6, y: 5, z: -2 },
+    { name: "个人博客", url: "/blog", style: 'golden', color: '#ff6600', size: 0.8, x: 5, y: -6, z: 7 },
+    { name: "联系我", url: "mailto:test@test.com", style: 'life', color: '#2ecc71', size: 0.6, x: -8, y: -4, z: -5 },
+    { name: "关于我", url: "#", style: 'crystal', color: '#9b59b6', size: 1.0, x: 0, y: 9, z: -7 },
+    { name: "待探索", url: "", style: 'mist', color: '#e91e63', size: 0.8, x: 10, y: -2, z: 8 },
+    { name: "待探索", url: "", style: 'ocean', color: '#03a9f4', size: 0.9, x: -3, y: 12, z: 4 },
+    { name: "待探索", url: "", style: 'golden', color: '#ff9800', size: 0.7, x: 6, y: 8, z: -9 },
+    { name: "待探索", url: "", style: 'life', color: '#4caf50', size: 0.8, x: -12, y: -3, z: -4 },
+    { name: "待探索", url: "", style: 'golden', color: '#ffc107', size: 0.6, x: 4, y: -11, z: -5 },
+    { name: "待探索", url: "", style: 'crystal', color: '#673ab7', size: 0.9, x: -9, y: 2, z: 10 },
+    { name: "待探索", url: "", style: 'ocean', color: '#00bcd4', size: 0.7, x: 13, y: 4, z: -2 },
+    { name: "待探索", url: "", style: 'mist', color: '#f44336', size: 0.8, x: -5, y: -9, z: 8 },
+    { name: "待探索", url: "", style: 'life', color: '#8bc34a', size: 0.6, x: 2, y: 6, z: 13 },
+    { name: "待探索", url: "", style: 'ice', color: '#ff5722', size: 0.9, x: -14, y: 6, z: -6 }
+];
 
               const planets = []; const planetGroups = [];
               const raycaster = new THREE.Raycaster(); const mouse = new THREE.Vector2();
