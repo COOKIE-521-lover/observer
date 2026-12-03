@@ -33,7 +33,7 @@ export default {
       </head>
       <body>
           <div id="tooltip">星球名字</div>
-          
+
           <script type="module">
               import * as THREE from 'three';
               import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -44,23 +44,23 @@ export default {
 
               const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
               renderer.setSize(window.innerWidth, window.innerHeight);
-              renderer.toneMapping = THREE.ACESFilmicToneMapping; 
+              renderer.toneMapping = THREE.ACESFilmicToneMapping;
               document.body.appendChild(renderer.domElement);
 
               const controls = new OrbitControls(camera, renderer.domElement);
               controls.enableDamping = true;
               controls.dampingFactor = 0.05;
-              controls.autoRotate = true; 
+              controls.autoRotate = true;
               controls.autoRotateSpeed = 0.3;
-              controls.enableZoom = true; 
+              controls.enableZoom = true;
               controls.minDistance = 5;
               controls.maxDistance = 100;
 
-              // --- 添加宇宙星尘（银河） ---
+              // --- 宇宙星尘 ---
               const starGeometry = new THREE.BufferGeometry();
               const starCount = 3000;
               const posArray = new Float32Array(starCount * 3);
-              for(let i = 0; i < starCount * 3; i++) {
+              for (let i = 0; i < starCount * 3; i++) {
                   posArray[i] = (Math.random() - 0.5) * 100;
               }
               starGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
@@ -71,261 +71,157 @@ export default {
               scene.add(starMesh);
 
               // --- 光照 ---
-              const ambientLight = new THREE.AmbientLight(0xffffff, 0.4); 
+              const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
               scene.add(ambientLight);
-              const pointLight = new THREE.PointLight(0xffaa00, 300, 100); 
+              const pointLight = new THREE.PointLight(0xffaa00, 300, 100);
               pointLight.position.set(0, 0, 0);
               scene.add(pointLight);
 
-              // --- 程序化纹理相关 ---
-              function smoothstep(t) { return t * t * (3 - 2 * t); }
-              function hash3(x, y, z) {
-                  const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
-                  return n - Math.floor(n);
-              }
-              function noise3D(x, y, z) {
-                  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-                  const xf = x - xi, yf = y - yi, zf = z - zi;
-                  const u = smoothstep(xf), v = smoothstep(yf), w = smoothstep(zf);
-                  const c000 = hash3(xi, yi, zi),     c100 = hash3(xi + 1, yi, zi);
-                  const c010 = hash3(xi, yi + 1, zi), c110 = hash3(xi + 1, yi + 1, zi);
-                  const c001 = hash3(xi, yi, zi + 1), c101 = hash3(xi + 1, yi, zi + 1);
-                  const c011 = hash3(xi, yi + 1, zi + 1), c111 = hash3(xi + 1, yi + 1, zi + 1);
-                  const x00 = c000 + (c100 - c000) * u;
-                  const x10 = c010 + (c110 - c010) * u;
-                  const x01 = c001 + (c101 - c001) * u;
-                  const x11 = c011 + (c111 - c011) * u;
-                  const y0 = x00 + (x10 - x00) * v;
-                  const y1 = x01 + (x11 - x01) * v;
-                  return y0 + (y1 - y0) * w;
-              }
-              function fbm3(x, y, z, octaves = 5) {
-                  let value = 0, amp = 0.5, freq = 1, total = 0;
-                  for (let i = 0; i < octaves; i++) {
-                      value += amp * noise3D(x * freq, y * freq, z * freq);
-                      total += amp;
-                      amp *= 0.5; freq *= 2.0;
-                  }
-                  return value / total;
-              }
-              function hexToRgb(hex) {
-                  const m = hex.replace('#', '');
-                  const n = parseInt(m.length === 3 ? m.split('').map(c => c + c).join('') : m, 16);
-                  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-              }
+              const dirLight = new THREE.DirectionalLight(0xfff5e6, 2);
+              dirLight.position.set(5, 3, 5);
+              scene.add(dirLight);
+              const backLight = new THREE.DirectionalLight(0x4a7dff, 1.5);
+              backLight.position.set(-5, -3, -5);
+              scene.add(backLight);
 
-              // --- 程序化纹理生成（6种风格）---
-              function createFantasyTexture(baseHex, style, seedStr) {
-                  const size = 1024;
-                  const canvas = document.createElement('canvas');
-                  canvas.width = size; canvas.height = size;
-                  const ctx = canvas.getContext('2d');
+              // --- GLSL 噪声库 ---
+              const NOISE_GLSL = \`
+                  float hash(vec3 p) {
+                    p = fract(p * 0.3183099 + 0.1);
+                    p *= 17.0;
+                    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+                  }
+                  float noise(vec3 x) {
+                    vec3 i = floor(x);
+                    vec3 f = fract(x);
+                    f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mix(hash(i + vec3(0.0,0.0,0.0)), hash(i + vec3(1.0,0.0,0.0)), f.x),
+                                   mix(hash(i + vec3(0.0,1.0,0.0)), hash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+                               mix(mix(hash(i + vec3(0.0,0.0,1.0)), hash(i + vec3(1.0,0.0,1.0)), f.x),
+                                   mix(hash(i + vec3(0.0,1.0,1.0)), hash(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z);
+                  }
+                  float fbm(vec3 p, int octaves) {
+                    float v = 0.0;
+                    float a = 0.5;
+                    for (int i = 0; i < 6; i++) {
+                      if (i >= octaves) break;
+                      v += a * noise(p);
+                      p *= 2.0;
+                      a *= 0.5;
+                    }
+                    return v;
+                  }
+              \`;
+
+              // --- 星球材质（ShaderMaterial） ---
+              function createPlanetMaterial(baseHex, style, seedStr) {
+                  const styleMap = { ocean: 0, crystal: 1, desert: 2, nebula: 3, forest: 4, lava: 5 };
                   const base = new THREE.Color(baseHex);
-                  
+
+                  // 用字符串种子生成浮点种子
                   let h = 0;
                   for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
-                  const ox = (h % 100) * 0.1;
-                  const oy = ((h >> 3) % 100) * 0.1;
+                  const seed = (h % 1000) / 1000 * 10.0;
 
-                  ctx.fillStyle = baseHex;
-                  ctx.fillRect(0, 0, size, size);
-
-                  const imageData = ctx.getImageData(0, 0, size, size);
-                  const data = imageData.data;
-
-                  for (let py = 0; py < size; py++) {
-                      for (let px = 0; px < size; px++) {
-                          const idx = (py * size + px) * 4;
-                          const u = px / size;
-                          const v = py / size;
-                          const theta = u * Math.PI * 2;
-                          const phi = v * Math.PI;
-                          const nx = Math.sin(phi) * Math.cos(theta);
-                          const ny = Math.cos(phi);
-                          const nz = Math.sin(phi) * Math.sin(theta);
-
-                          const noiseVal = fbm3(nx * 3 + ox, ny * 3 + oy, nz * 3, 5);
-                          const noise2 = fbm3(nx * 6 + ox + 10, ny * 6 + oy, nz * 6, 3);
-
-                          let r, g, b;
-
-                          switch (style) {
-                              case 'ocean': {
-                                  const wave = Math.sin(nx * 8 + noiseVal * 4) * 0.5 + 0.5;
-                                  const depth = noiseVal * 0.8 + noise2 * 0.2;
-                                  const deepColor = new THREE.Color(0x001a33);
-                                  const midColor = new THREE.Color(0x00a1d6);
-                                  const lightColor = new THREE.Color(0x7fffd4);
-                                  let c;
-                                  if (depth < 0.3) {
-                                      c = deepColor.clone().lerp(midColor, depth * 3.33);
-                                  } else if (depth < 0.7) {
-                                      c = midColor.clone().lerp(lightColor, (depth - 0.3) * 2.5);
-                                  } else {
-                                      c = lightColor.clone().lerp(new THREE.Color(0xffffff), (depth - 0.7) * 3);
-                                  }
-                                  const waveVal = Math.sin(nx * 12 + noiseVal * 6 + u * 10) * 0.2 + 0.8;
-                                  r = c.r * waveVal;
-                                  g = c.g * waveVal;
-                                  b = c.b * waveVal;
-                                  if (noise2 > 0.8 && depth > 0.4) {
-                                      const sparkle = (noise2 - 0.8) * 5;
-                                      r = r * (1 - sparkle) + 0.9 * sparkle;
-                                      g = g * (1 - sparkle) + 1.0 * sparkle;
-                                      b = b * (1 - sparkle) + 1.0 * sparkle;
-                                  }
-                                  break;
-                              }
-                              case 'crystal': {
-                                  const crystal = Math.abs(Math.sin(nx * 15 + noiseVal * 8 + ny * 5));
-                                  let c;
-                                  if (noiseVal > 0.6) {
-                                      c = new THREE.Color(0xdda0dd).lerp(new THREE.Color(0xffffff), (noiseVal - 0.6) * 2.5);
-                                  } else if (noiseVal > 0.3) {
-                                      c = new THREE.Color(0x8a2be2).lerp(new THREE.Color(0xdda0dd), (noiseVal - 0.3) * 3.3);
-                                  } else {
-                                      c = new THREE.Color(0x4b0082).lerp(new THREE.Color(0x8a2be2), noiseVal * 3.3);
-                                  }
-                                  const edge = Math.abs(Math.sin((nx + ny + nz) * 20 + noise2 * 10));
-                                  const edgeFactor = edge > 0.9 ? 1.2 : (edge > 0.7 ? 1.05 : 1.0);
-                                  r = c.r * edgeFactor * (0.8 + crystal * 0.3);
-                                  g = c.g * edgeFactor * (0.7 + crystal * 0.4);
-                                  b = c.b * edgeFactor * (0.9 + crystal * 0.2);
-                                  break;
-                              }
-                              case 'desert': {
-                                  const strata = Math.sin(ny * 20 + noiseVal * 6 + Math.sin(nx * 5) * 2) * 0.5 + 0.5;
-                                  const sandNoise = noiseVal * 0.7 + noise2 * 0.3;
-                                  let c;
-                                  if (sandNoise > 0.6) {
-                                      c = new THREE.Color(0xffd700).lerp(new THREE.Color(0xffffff), (sandNoise - 0.6) * 2.5);
-                                  } else if (sandNoise > 0.3) {
-                                      c = new THREE.Color(0xcc8800).lerp(new THREE.Color(0xffd700), (sandNoise - 0.3) * 3.3);
-                                  } else {
-                                      c = new THREE.Color(0x8b4513).lerp(new THREE.Color(0xcc8800), sandNoise * 3.3);
-                                  }
-                                  const strataFactor = 0.85 + strata * 0.3;
-                                  r = c.r * strataFactor;
-                                  g = c.g * strataFactor;
-                                  b = c.b * strataFactor;
-                                  const grain = (hash3(px * 0.1, py * 0.1, 0) - 0.5) * 0.1;
-                                  r += grain; g += grain; b += grain;
-                                  break;
-                              }
-                              case 'nebula': {
-                                  const nebulaNoise = fbm3(nx * 2 + ox * 2, ny * 2 + oy, nz * 2, 4);
-                                  const cloud = Math.sin(nx * 4 + noiseVal * 5) * 0.5 + 0.5;
-                                  const mixVal = (nebulaNoise * 0.6 + cloud * 0.4);
-                                  const c1 = new THREE.Color(0xff69b4);
-                                  const c2 = new THREE.Color(0x8a2be2);
-                                  const c3 = new THREE.Color(0x4b0082);
-                                  let c;
-                                  if (mixVal > 0.65) {
-                                      c = c1.clone().lerp(new THREE.Color(0xffffff), (mixVal - 0.65) * 2.8);
-                                  } else if (mixVal > 0.35) {
-                                      c = c2.clone().lerp(c1, (mixVal - 0.35) * 3.3);
-                                  } else {
-                                      c = c3.clone().lerp(c2, mixVal * 2.8);
-                                  }
-                                  const glow = Math.pow(nebulaNoise, 2) * 0.5 + 0.5;
-                                  r = c.r * glow * (0.8 + noise2 * 0.4);
-                                  g = c.g * glow * (0.7 + noise2 * 0.3);
-                                  b = c.b * glow * (0.9 + noise2 * 0.3);
-                                  break;
-                              }
-                              case 'forest': {
-                                  const forestNoise = fbm3(nx * 5 + ox, ny * 4 + oy, nz * 5, 5);
-                                  const veg = noiseVal * 0.7 + noise2 * 0.3;
-                                  let c;
-                                  if (veg > 0.7) {
-                                      c = new THREE.Color(0x556b2f).lerp(new THREE.Color(0xadff2f), (veg - 0.7) * 3.3);
-                                  } else if (veg > 0.4) {
-                                      c = new THREE.Color(0x228b22).lerp(new THREE.Color(0x556b2f), (veg - 0.4) * 3.3);
-                                  } else {
-                                      c = new THREE.Color(0x006400).lerp(new THREE.Color(0x228b22), veg * 2.5);
-                                  }
-                                  const terrain = 0.9 + Math.sin(nx * 10 + noiseVal * 5) * 0.1;
-                                  r = c.r * terrain;
-                                  g = c.g * terrain;
-                                  b = c.b * terrain;
-                                  break;
-                              }
-                              case 'lava': {
-                                  const lavaNoise = fbm3(nx * 4 + ox, ny * 3 + oy, nz * 4, 4);
-                                  const crack = Math.abs(Math.sin(nx * 12 + noiseVal * 10 + ny * 8));
-                                  const heat = lavaNoise * 0.6 + noise2 * 0.4;
-                                  let c;
-                                  if (heat > 0.7) {
-                                      c = new THREE.Color(0xff4500).lerp(new THREE.Color(0xffff00), (heat - 0.7) * 3.3);
-                                  } else if (heat > 0.4) {
-                                      c = new THREE.Color(0x8b0000).lerp(new THREE.Color(0xff4500), (heat - 0.4) * 3.3);
-                                  } else {
-                                      c = new THREE.Color(0x1a0000).lerp(new THREE.Color(0x8b0000), heat * 2.5);
-                                  }
-                                  const crackFactor = crack > 0.85 ? 1.4 : (crack > 0.7 ? 1.15 : 1.0);
-                                  r = c.r * crackFactor;
-                                  g = c.g * crackFactor;
-                                  b = c.b * crackFactor;
-                                  if (crack > 0.85) {
-                                      const glow = (crack - 0.85) * 6.67;
-                                      r = r * (1 - glow) + 1.0 * glow;
-                                      g = g * (1 - glow) + 0.6 * glow;
-                                      b = b * (1 - glow) + 0.0 * glow;
-                                  }
-                                  break;
-                              }
-                              default: {
-                                  r = base.r; g = base.g; b = base.b;
-                              }
+                  return new THREE.ShaderMaterial({
+                      uniforms: {
+                          uColor: { value: base },
+                          uStyle: { value: styleMap[style] !== undefined ? styleMap[style] : 0 },
+                          uSeed: { value: seed },
+                          uTime: { value: 0 }
+                      },
+                      vertexShader: \`
+                          varying vec3 vPos;
+                          varying vec3 vNormal;
+                          void main() {
+                            vPos = position;
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                           }
+                      \`,
+                      fragmentShader: NOISE_GLSL + \`
+                          uniform vec3 uColor;
+                          uniform float uSeed;
+                          uniform float uTime;
+                          uniform int uStyle;
+                          varying vec3 vPos;
+                          varying vec3 vNormal;
 
-                          data[idx] = Math.min(255, Math.max(0, r * 255));
-                          data[idx + 1] = Math.min(255, Math.max(0, g * 255));
-                          data[idx + 2] = Math.min(255, Math.max(0, b * 255));
-                          data[idx + 3] = 255;
-                      }
-                  }
+                          void main() {
+                            vec3 p = normalize(vPos) * 3.0 + uSeed + uTime * 0.02;
+                            float n = fbm(p, 5);
+                            float n2 = fbm(p * 2.0 + 10.0, 3);
 
-                  ctx.putImageData(imageData, 0, 0);
-                  const texture = new THREE.CanvasTexture(canvas);
-                  texture.needsUpdate = true;
-                  return texture;
-              }
+                            vec3 col = uColor;
 
-              // --- 新版 createBandedPlanet（保留） ---
-              function createBandedPlanet(baseHex, size, seed, style) {
-                  const group = new THREE.Group();
+                            if (uStyle == 0) { // ocean
+                              vec3 deep = vec3(0.0, 0.1, 0.2);
+                              vec3 mid  = vec3(0.0, 0.63, 0.84);
+                              vec3 light = vec3(0.5, 1.0, 0.83);
+                              float d = n;
+                              col = d < 0.3 ? mix(deep, mid, d * 3.33)
+                                  : d < 0.7 ? mix(mid, light, (d - 0.3) * 2.5)
+                                            : mix(light, vec3(1.0), (d - 0.7) * 3.0);
+                              col *= 0.8 + 0.2 * sin(p.x * 12.0 + n * 6.0);
+                            } else if (uStyle == 1) { // crystal
+                              vec3 c1 = vec3(0.3, 0.0, 0.6);
+                              vec3 c2 = vec3(0.54, 0.17, 0.89);
+                              vec3 c3 = vec3(0.87, 0.63, 0.87);
+                              col = n < 0.3 ? mix(c1, c2, n * 3.33)
+                                  : n < 0.6 ? mix(c2, c3, (n - 0.3) * 3.33)
+                                            : mix(c3, vec3(1.0), (n - 0.6) * 2.5);
+                              float edge = abs(sin(dot(p, vec3(20.0)) + n * 10.0));
+                              col *= edge > 0.9 ? 1.2 : (edge > 0.7 ? 1.05 : 1.0);
+                            } else if (uStyle == 2) { // desert
+                              vec3 c1 = vec3(0.55, 0.27, 0.07);
+                              vec3 c2 = vec3(0.8, 0.53, 0.0);
+                              vec3 c3 = vec3(1.0, 0.84, 0.0);
+                              col = n < 0.3 ? mix(c1, c2, n * 3.33)
+                                  : n < 0.6 ? mix(c2, c3, (n - 0.3) * 3.33)
+                                            : mix(c3, vec3(1.0), (n - 0.6) * 2.5);
+                              col *= 0.85 + 0.3 * (0.5 + 0.5 * sin(p.y * 20.0 + n * 6.0));
+                            } else if (uStyle == 3) { // nebula
+                              vec3 c1 = vec3(0.29, 0.0, 0.51);
+                              vec3 c2 = vec3(0.54, 0.17, 0.89);
+                              vec3 c3 = vec3(1.0, 0.41, 0.71);
+                              float m = n * 0.6 + n2 * 0.4;
+                              col = m < 0.35 ? mix(c1, c2, m * 2.86)
+                                  : m < 0.65 ? mix(c2, c3, (m - 0.35) * 3.33)
+                                             : mix(c3, vec3(1.0), (m - 0.65) * 2.86);
+                              col *= pow(n, 2.0) * 0.5 + 0.5;
+                            } else if (uStyle == 4) { // forest
+                              vec3 c1 = vec3(0.0, 0.39, 0.0);
+                              vec3 c2 = vec3(0.13, 0.55, 0.13);
+                              vec3 c3 = vec3(0.56, 0.93, 0.56);
+                              col = n < 0.4 ? mix(c1, c2, n * 2.5)
+                                  : n < 0.7 ? mix(c2, c3, (n - 0.4) * 3.33)
+                                            : mix(c3, vec3(0.68, 1.0, 0.68), (n - 0.7) * 3.33);
+                              col *= 0.9 + 0.1 * sin(p.x * 10.0 + n * 5.0);
+                            } else { // lava
+                              vec3 c1 = vec3(0.1, 0.0, 0.0);
+                              vec3 c2 = vec3(0.55, 0.0, 0.0);
+                              vec3 c3 = vec3(1.0, 0.27, 0.0);
+                              vec3 c4 = vec3(1.0, 1.0, 0.0);
+                              col = n < 0.4 ? mix(c1, c2, n * 2.5)
+                                  : n < 0.7 ? mix(c2, c3, (n - 0.4) * 3.33)
+                                            : mix(c3, c4, (n - 0.7) * 3.33);
+                              float crack = abs(sin(dot(p, vec3(12.0, 8.0, 10.0)) + n * 10.0));
+                              if (crack > 0.85) {
+                                float glow = (crack - 0.85) * 6.67;
+                                col = mix(col, vec3(1.0, 0.6, 0.0), glow);
+                              }
+                            }
 
-                  const hit = new THREE.Mesh(
-                      new THREE.SphereGeometry(size * 1.1, 32, 32),
-                      new THREE.MeshBasicMaterial({
-                          transparent: true,
-                          opacity: 0,
-                          depthWrite: false
-                      })
-                  );
-                  group.add(hit);
-
-                  const texture = createFantasyTexture(baseHex, style, seed);
-
-                  const geometry = new THREE.SphereGeometry(size, 96, 96);
-                  const material = new THREE.MeshStandardMaterial({
-                      map: texture,
-                      roughness: 0.65,
-                      metalness: 0.08,
-                      emissive: new THREE.Color(baseHex),
-                      emissiveIntensity: 0.08
+                            // 基础方向光照
+                            float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
+                            col *= 0.4 + 0.6 * diff;
+                            gl_FragColor = vec4(col, 1.0);
+                          }
+                      \`
                   });
-
-                  const planet = new THREE.Mesh(geometry, material);
-                  group.add(planet);
-
-                  const atmosphere = createAtmosphere(size, baseHex);
-                  group.add(atmosphere);
-
-                  return { group, hit };
               }
 
+              // --- 大气辉光 ---
               function createAtmosphere(size, colorHex) {
                   const geo = new THREE.SphereGeometry(size * 1.18, 64, 64);
                   const glow = new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), 0.3);
@@ -339,6 +235,29 @@ export default {
                       depthWrite: false
                   });
                   return new THREE.Mesh(geo, mat);
+              }
+
+              // --- 新版 createBandedPlanet（保留，仅这一份） ---
+              function createBandedPlanet(baseHex, size, seed, style) {
+                  const group = new THREE.Group();
+
+                  const hit = new THREE.Mesh(
+                      new THREE.SphereGeometry(size * 1.1, 32, 32),
+                      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+                  );
+                  group.add(hit);
+
+                  const geometry = new THREE.SphereGeometry(size, 96, 96);
+                  const material = createPlanetMaterial(baseHex, style, seed);
+                  const planet = new THREE.Mesh(geometry, material);
+                  group.add(planet);
+
+                  const atmosphere = createAtmosphere(size, baseHex);
+                  group.add(atmosphere);
+
+                  hit.userData.planetMaterial = material;
+
+                  return { group, hit };
               }
 
               // --- 土星纹理 ---
@@ -431,9 +350,9 @@ export default {
               const sun = createParticleSun(2.5, '#ffaa00');
               scene.add(sun);
 
-              // --- 15颗星球，每颗都有独立风格 ---
+              // --- 15 颗星球配置（每颗独立风格） ---
               const planetsData = [
-                  { name: "哔哩哔哩", url: "https://bilibili.com",  style: 'ocean',   color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
+                  { name: "哔哩哔哩", url: "https://bilibili.com", style: 'ocean',   color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
                   { name: "GitHub", url: "https://github.com/COOKIE-521-lover", style: 'crystal', color: '#ffffff', size: 0.7, x: -6, y: 5, z: -2 },
                   { name: "个人博客", url: "/blog", style: 'desert', color: '#ff6600', size: 0.8, x: 5, y: -6, z: 7 },
                   { name: "联系我", url: "mailto:test@test.com", style: 'forest', color: '#2ecc71', size: 0.6, x: -8, y: -4, z: -5 },
@@ -450,8 +369,11 @@ export default {
                   { name: "待探索", url: "", style: 'desert', color: '#ff5722', size: 0.9, x: -14, y: 6, z: -6 }
               ];
 
-              const planets = []; const planetGroups = [];
-              const raycaster = new THREE.Raycaster(); const mouse = new THREE.Vector2();
+              const planets = [];
+              const planetGroups = [];
+              const planetMaterials = [];
+              const raycaster = new THREE.Raycaster();
+              const mouse = new THREE.Vector2();
               const tooltip = document.getElementById('tooltip');
 
               planetsData.forEach(data => {
@@ -463,39 +385,59 @@ export default {
                   );
                   group.position.set(data.x, data.y, data.z);
                   hit.userData = { name: data.name, url: data.url };
-                  scene.add(group); planetGroups.push(group); planets.push(hit);
+                  scene.add(group);
+                  planetGroups.push(group);
+                  planets.push(hit);
+                  planetMaterials.push(hit.userData.planetMaterial);
               });
 
               // --- 土星 ---
-              const saturn = new THREE.Mesh(new THREE.SphereGeometry(3, 64, 64), new THREE.MeshStandardMaterial({ map: createSaturnTexture(), roughness: 0.8, metalness: 0.1 }));
-              saturn.position.set(-11, 1, 6); saturn.rotation.z = 0.3; saturn.rotation.x = 0.2; scene.add(saturn);
+              const saturn = new THREE.Mesh(
+                  new THREE.SphereGeometry(3, 64, 64),
+                  new THREE.MeshStandardMaterial({ map: createSaturnTexture(), roughness: 0.8, metalness: 0.1 })
+              );
+              saturn.position.set(-11, 1, 6);
+              saturn.rotation.z = 0.3;
+              saturn.rotation.x = 0.2;
+              scene.add(saturn);
               saturn.add(createAtmosphere(3, '#e3d1a9'));
 
               const ringGeo = new THREE.RingGeometry(4, 7, 128);
-              const ringPos = ringGeo.attributes.position; const ringUv = ringGeo.attributes.uv;
+              const ringPos = ringGeo.attributes.position;
+              const ringUv = ringGeo.attributes.uv;
               for (let i = 0; i < ringPos.count; i++) {
-                  const rx = ringPos.getX(i); const ry = ringPos.getY(i);
-                  const r = Math.sqrt(rx * rx + ry * ry); ringUv.setXY(i, (r - 4) / (7 - 4), 0.5);
+                  const rx = ringPos.getX(i);
+                  const ry = ringPos.getY(i);
+                  const r = Math.sqrt(rx * rx + ry * ry);
+                  ringUv.setXY(i, (r - 4) / (7 - 4), 0.5);
               }
               ringUv.needsUpdate = true;
-              const ringMat = new THREE.MeshBasicMaterial({ map: createRingTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false });
-              const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = Math.PI / 2; saturn.add(ring);
-
-              const dirLight = new THREE.DirectionalLight(0xfff5e6, 2);
-              dirLight.position.set(5, 3, 5); scene.add(dirLight);
-              const backLight = new THREE.DirectionalLight(0x4a7dff, 1.5);
-              backLight.position.set(-5, -3, -5); scene.add(backLight);
+              const ringMat = new THREE.MeshBasicMaterial({
+                  map: createRingTexture(),
+                  side: THREE.DoubleSide,
+                  transparent: true,
+                  opacity: 0.8,
+                  depthWrite: false
+              });
+              const ring = new THREE.Mesh(ringGeo, ringMat);
+              ring.rotation.x = Math.PI / 2;
+              saturn.add(ring);
 
               // --- 鼠标交互 ---
               window.addEventListener('mousemove', (event) => {
-                  mouse.x = (event.clientX / window.innerWidth) * 2 - 1; mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-                  tooltip.style.left = event.clientX + 15 + 'px'; tooltip.style.top = event.clientY - 30 + 'px';
+                  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                  tooltip.style.left = event.clientX + 15 + 'px';
+                  tooltip.style.top = event.clientY - 30 + 'px';
                   raycaster.setFromCamera(mouse, camera);
                   const intersects = raycaster.intersectObjects(planets);
                   if (intersects.length > 0) {
-                      tooltip.style.opacity = 1; tooltip.innerText = intersects[0].object.userData.name; document.body.style.cursor = 'pointer';
+                      tooltip.style.opacity = 1;
+                      tooltip.innerText = intersects[0].object.userData.name;
+                      document.body.style.cursor = 'pointer';
                   } else {
-                      tooltip.style.opacity = 0; document.body.style.cursor = 'default';
+                      tooltip.style.opacity = 0;
+                      document.body.style.cursor = 'default';
                   }
               });
 
@@ -513,16 +455,38 @@ export default {
               function animate() {
                   requestAnimationFrame(animate);
                   time += 0.01;
-                  starMesh.rotation.y = time * 0.05; starMesh.rotation.x = time * 0.02;
-                  sun.rotation.y += 0.002; sun.userData.sunUniforms.uTime.value = time * Math.PI; sun.userData.sunUniforms.uScale.value = renderer.domElement.height * 0.5;
+
+                  starMesh.rotation.y = time * 0.05;
+                  starMesh.rotation.x = time * 0.02;
+
+                  sun.rotation.y += 0.002;
+                  sun.userData.sunUniforms.uTime.value = time * Math.PI;
+                  sun.userData.sunUniforms.uScale.value = renderer.domElement.height * 0.5;
+
                   saturn.rotation.y += 0.003;
-                  planetGroups.forEach((planet, index) => { planet.rotation.y += 0.01; planet.position.y += Math.sin(time * 2 + index) * 0.005; });
-                  controls.update(); renderer.render(scene, camera);
+
+                  planetGroups.forEach((planet, index) => {
+                      planet.rotation.y += 0.01;
+                      planet.position.y += Math.sin(time * 2 + index) * 0.005;
+                  });
+
+                  // 让星球表面纹理随时间缓慢流动
+                  planetMaterials.forEach(mat => {
+                      if (mat.uniforms && mat.uniforms.uTime) {
+                          mat.uniforms.uTime.value = time;
+                      }
+                  });
+
+                  controls.update();
+                  renderer.render(scene, camera);
               }
 
               window.addEventListener('resize', () => {
-                  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+                  camera.aspect = window.innerWidth / window.innerHeight;
+                  camera.updateProjectionMatrix();
+                  renderer.setSize(window.innerWidth, window.innerHeight);
               });
+
               animate();
           </script>
       </body>
