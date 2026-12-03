@@ -114,41 +114,53 @@ export default {
                   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
               }
 
-              function createTexture(baseColor, isSun = false) {
-                  const canvas = document.createElement('canvas');
-                  const W = 512, H = 256;
-                  canvas.width = W; canvas.height = H;
-                  const ctx = canvas.getContext('2d');
-                  const img = ctx.createImageData(W, H);
-                  const px = img.data;
-                  const base = hexToRgb(baseColor);
-                  const freq = 2.2;
-                  for (let y = 0; y < H; y++) {
-                      const phi = (y / (H - 1)) * Math.PI;
-                      const sinPhi = Math.sin(phi), cosPhi = Math.cos(phi);
-                      for (let x = 0; x < W; x++) {
-                          const theta = (x / (W - 1)) * Math.PI * 2;
-                          const nx = sinPhi * Math.cos(theta);
-                          const ny = cosPhi;
-                          const nz = sinPhi * Math.sin(theta);
-                          let n = fbm3(nx * freq, ny * freq, nz * freq, 5);
-                          n = Math.max(0, Math.min(1, n));
-                          n = (n - 0.5) * 1.6 + 0.5; 
-                          n = Math.max(0, Math.min(1, n));
-                          const t = isSun ? (0.55 + 0.65 * n) : (0.15 + 0.85 * n);
-                          const pole = 1.0 - 0.22 * Math.abs(Math.cos(phi)); 
-                          const i = (y * W + x) * 4;
-                          px[i]     = base.r * t * pole;
-                          px[i + 1] = base.g * t * pole;
-                          px[i + 2] = base.b * t * pole;
-                          px[i + 3] = 255;
-                      }
-                  }
-                  ctx.putImageData(img, 0, 0);
-                  const tex = new THREE.CanvasTexture(canvas);
-                  tex.colorSpace = THREE.SRGBColorSpace;
-                  return tex;
-              }
+             
+function createBandedPlanet(baseHex, size, seed, style) {
+    const group = new THREE.Group();
+
+    // 点击检测区域
+    const hit = new THREE.Mesh(
+        new THREE.SphereGeometry(size * 1.1, 32, 32),
+        new THREE.MeshBasicMaterial({
+            transparent: true,
+            opacity: 0,
+            depthWrite: false
+        })
+    );
+
+    group.add(hit);
+
+    // 独立程序化纹理
+    const texture = createFantasyTexture(
+        baseHex,
+        style,
+        seed
+    );
+
+    // 星球表面
+    const geometry = new THREE.SphereGeometry(
+        size,
+        96,
+        96
+    );
+
+    const material = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.65,
+        metalness: 0.08,
+        emissive: new THREE.Color(baseHex),
+        emissiveIntensity: 0.08
+    });
+
+    const planet = new THREE.Mesh(geometry, material);
+    group.add(planet);
+
+    // 大气辉光
+    const atmosphere = createAtmosphere(size, baseHex);
+    group.add(atmosphere);
+
+    return { group, hit };
+}
 
               function createAtmosphere(size, colorHex) {
                   const geo = new THREE.SphereGeometry(size * 1.18, 64, 64);
@@ -346,7 +358,7 @@ export default {
               scene.add(sun);
 
               const planetsData = [
-                  { name: "哔哩哔哩", url: "https://bilibili.com", color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
+                  { name: "哔哩哔哩", url: "https://bilibili.com",  style: 'ocean',color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
                   { name: "GitHub", url: "https://github.com/COOKIE-521-lover", color: '#ffffff', size: 0.7, x: -6, y: 5, z: -2 },
                   { name: "个人博客", url: "/blog", color: '#ff6600', size: 0.8, x: 5, y: -6, z: 7 },
                   { name: "联系我", url: "mailto:test@test.com", color: '#2ecc71', size: 0.6, x: -8, y: -4, z: -5 },
@@ -368,7 +380,12 @@ export default {
               const tooltip = document.getElementById('tooltip');
 
               planetsData.forEach(data => {
-                  const { group, hit } = createBandedPlanet(data.color, data.size, data.name + '|' + data.color);
+                  const { group, hit } = createBandedPlanet(
+    data.color,
+    data.size,
+    data.name + '|' + data.color,
+    data.style
+);
                   group.position.set(data.x, data.y, data.z);
                   hit.userData = { name: data.name, url: data.url };
                   scene.add(group); planetGroups.push(group); planets.push(hit);
