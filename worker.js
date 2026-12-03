@@ -52,9 +52,9 @@ export default {
               controls.dampingFactor = 0.05;
               controls.autoRotate = true; 
               controls.autoRotateSpeed = 0.3;
-              controls.enableZoom = false; 
-              controls.minDistance = 10;
-              controls.maxDistance = 40;
+              controls.enableZoom = true; 
+              controls.minDistance = 5;
+              controls.maxDistance = 100;
 
               // --- 添加宇宙星尘（银河） ---
               const starGeometry = new THREE.BufferGeometry();
