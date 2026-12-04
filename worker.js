@@ -6,7 +6,7 @@ export default {
       <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Nemu 的宇宙</title>
+          <title>Nemu 的宇宙 · 数据世界</title>
           <style>
               body, html {
                   margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
@@ -84,50 +84,184 @@ export default {
               backLight.position.set(-5, -3, -5);
               scene.add(backLight);
 
-              // --- GLSL 噪声库 ---
-              const NOISE_GLSL = \`
-                  float hash(vec3 p) {
-                    p = fract(p * 0.3183099 + 0.1);
-                    p *= 17.0;
-                    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-                  }
-                  float noise(vec3 x) {
-                    vec3 i = floor(x);
-                    vec3 f = fract(x);
-                    f = f * f * (3.0 - 2.0 * f);
-                    return mix(mix(mix(hash(i + vec3(0.0,0.0,0.0)), hash(i + vec3(1.0,0.0,0.0)), f.x),
-                                   mix(hash(i + vec3(0.0,1.0,0.0)), hash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
-                               mix(mix(hash(i + vec3(0.0,0.0,1.0)), hash(i + vec3(1.0,0.0,1.0)), f.x),
-                                   mix(hash(i + vec3(0.0,1.0,1.0)), hash(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z);
-                  }
-                  float fbm(vec3 p, int octaves) {
-                    float v = 0.0;
-                    float a = 0.5;
-                    for (int i = 0; i < 6; i++) {
-                      if (i >= octaves) break;
-                      v += a * noise(p);
-                      p *= 2.0;
-                      a *= 0.5;
-                    }
-                    return v;
-                  }
-              \`;
+              // ============================================================
+              // 数据星球核心：6 种基础形态
+              // ============================================================
 
-              // --- 星球材质（ShaderMaterial） ---
-              function createPlanetMaterial(baseHex, style, seedStr) {
-                  const styleMap = { ocean: 0, crystal: 1, desert: 2, nebula: 3, forest: 4, lava: 5 };
-                  const base = new THREE.Color(baseHex);
+              // --- 01 Matrix 数据矩阵 ---
+              function createMatrixPlanet(size, color, seed) {
+                  const group = new THREE.Group();
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 512; canvas.height = 512;
+                  const ctx = canvas.getContext('2d');
+                  ctx.fillStyle = '#000000';
+                  ctx.fillRect(0, 0, 512, 512);
+                  const chars = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
+                  ctx.font = '14px monospace';
+                  ctx.textAlign = 'center';
 
-                  let h = 0;
-                  for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
-                  const seed = (h % 1000) / 1000 * 10.0;
+                  const texture = new THREE.CanvasTexture(canvas);
+                  texture.wrapS = THREE.RepeatWrapping;
+                  texture.wrapT = THREE.RepeatWrapping;
 
-                  return new THREE.ShaderMaterial({
+                  const material = new THREE.ShaderMaterial({
                       uniforms: {
-                          uColor: { value: base },
-                          uStyle: { value: styleMap[style] !== undefined ? styleMap[style] : 0 },
-                          uSeed: { value: seed },
-                          uTime: { value: 0 }
+                          uTime: { value: 0 },
+                          uTexture: { value: texture },
+                          uColor: { value: new THREE.Color(color) },
+                          uSeed: { value: seed }
+                      },
+                      vertexShader: \`
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+                          void main() {
+                            vUv = uv;
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                          }
+                      \`,
+                      fragmentShader: \`
+                          uniform float uTime;
+                          uniform sampler2D uTexture;
+                          uniform vec3 uColor;
+                          uniform float uSeed;
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+
+                          float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+                          void main() {
+                            vec2 uv = vUv * vec2(4.0, 8.0);
+                            uv.y -= uTime * 1.5 + uSeed * 10.0;
+                            float gridX = floor(uv.x);
+                            float gridY = floor(uv.y);
+                            vec2 cell = vec2(fract(uv.x), fract(uv.y));
+                            float r = rand(vec2(gridX, gridY + floor(uTime * 0.5)));
+                            vec3 col = vec3(0.0);
+                            if (r > 0.6) {
+                              float br = rand(vec2(gridX + 1.0, gridY + floor(uTime * 0.3)));
+                              float flicker = 0.6 + 0.4 * sin(uTime * 5.0 + gridX + gridY);
+                              col = uColor * br * flicker;
+                              col += vec3(0.0, 0.2, 0.1) * (1.0 - cell.y) * br;
+                            }
+                            float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
+                            col *= 0.5 + 0.5 * diff;
+                            gl_FragColor = vec4(col, 1.0);
+                          }
+                      \`
+                  });
+
+                  const sphere = new THREE.Mesh(new THREE.SphereGeometry(size, 64, 64), material);
+                  group.add(sphere);
+
+                  const wireGeo = new THREE.SphereGeometry(size * 1.01, 24, 24);
+                  const wireMat = new THREE.MeshBasicMaterial({ color: color, wireframe: true, transparent: true, opacity: 0.06 });
+                  group.add(new THREE.Mesh(wireGeo, wireMat));
+
+                  return { group, material };
+              }
+
+              // --- 02 Glitch 故障星球 ---
+              function createGlitchPlanet(size, color, seed) {
+                  const group = new THREE.Group();
+                  const baseColor = new THREE.Color(color);
+
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 512; canvas.height = 512;
+                  const ctx = canvas.getContext('2d');
+                  ctx.fillStyle = '#1a0a1e';
+                  ctx.fillRect(0, 0, 512, 512);
+                  for (let i = 0; i < 300; i++) {
+                      const y = Math.random() * 512;
+                      const w = Math.random() * 200 + 20;
+                      const x = Math.random() * 512;
+                      const h = Math.random() * 8 + 2;
+                      const r = Math.random();
+                      if (r > 0.7) ctx.fillStyle = 'rgba(255, 60, 180, 0.5)';
+                      else if (r > 0.4) ctx.fillStyle = 'rgba(80, 200, 255, 0.4)';
+                      else ctx.fillStyle = 'rgba(180, 100, 255, 0.3)';
+                      ctx.fillRect(x, y, w, h);
+                  }
+
+                  const texture = new THREE.CanvasTexture(canvas);
+                  texture.wrapS = THREE.RepeatWrapping;
+                  texture.wrapT = THREE.RepeatWrapping;
+
+                  const material = new THREE.ShaderMaterial({
+                      uniforms: {
+                          uTime: { value: 0 },
+                          uTexture: { value: texture },
+                          uColor: { value: baseColor },
+                          uSeed: { value: seed }
+                      },
+                      vertexShader: \`
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+                          void main() {
+                            vUv = uv;
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                          }
+                      \`,
+                      fragmentShader: \`
+                          uniform float uTime;
+                          uniform sampler2D uTexture;
+                          uniform vec3 uColor;
+                          uniform float uSeed;
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+
+                          float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+                          void main() {
+                            vec2 uv = vUv;
+                            float glitchBand = floor(uv.y * 20.0);
+                            float bandRand = rand(vec2(glitchBand, floor(uTime * 3.0)));
+                            if (bandRand > 0.85) {
+                              uv.x += (rand(vec2(glitchBand, floor(uTime * 5.0))) - 0.5) * 0.15;
+                            }
+                            vec3 col = texture2D(uTexture, uv * 3.0).rgb;
+                            float rOffset = rand(vec2(floor(uv.y * 40.0), floor(uTime * 2.0))) * 0.02;
+                            if (rOffset > 0.015) {
+                              col.r = texture2D(uTexture, uv * 3.0 + vec2(0.01, 0.0)).r;
+                              col.b = texture2D(uTexture, uv * 3.0 - vec2(0.01, 0.0)).b;
+                            }
+                            float scan = 0.85 + 0.15 * sin(uv.y * 200.0 + uTime * 10.0);
+                            col *= scan;
+                            float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
+                            col *= 0.5 + 0.5 * diff;
+                            gl_FragColor = vec4(col, 1.0);
+                          }
+                      \`
+                  });
+
+                  const sphere = new THREE.Mesh(new THREE.SphereGeometry(size, 64, 64), material);
+                  group.add(sphere);
+
+                  const shardGeo = new THREE.BufferGeometry();
+                  const shardCount = 200;
+                  const shardPos = new Float32Array(shardCount * 3);
+                  for (let i = 0; i < shardCount; i++) {
+                      const d = new THREE.Vector3().randomDirection().multiplyScalar(size * (1.0 + Math.random() * 0.3));
+                      shardPos[i * 3] = d.x; shardPos[i * 3 + 1] = d.y; shardPos[i * 3 + 2] = d.z;
+                  }
+                  shardGeo.setAttribute('position', new THREE.BufferAttribute(shardPos, 3));
+                  const shardMat = new THREE.PointsMaterial({ color: color, size: size * 0.06, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending });
+                  group.add(new THREE.Points(shardGeo, shardMat));
+
+                  return { group, material };
+              }
+
+              // --- 03 Circuit 电路星球 ---
+              function createCircuitPlanet(size, color, seed) {
+                  const group = new THREE.Group();
+                  const baseColor = new THREE.Color(color);
+
+                  const material = new THREE.ShaderMaterial({
+                      uniforms: {
+                          uTime: { value: 0 },
+                          uColor: { value: baseColor },
+                          uSeed: { value: seed }
                       },
                       vertexShader: \`
                           varying vec3 vPos;
@@ -138,155 +272,303 @@ export default {
                             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                           }
                       \`,
-                      fragmentShader: NOISE_GLSL + \`
+                      fragmentShader: \`
+                          uniform float uTime;
                           uniform vec3 uColor;
                           uniform float uSeed;
-                          uniform float uTime;
-                          uniform int uStyle;
                           varying vec3 vPos;
                           varying vec3 vNormal;
 
+                          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
                           void main() {
-                            vec3 p = normalize(vPos) * 3.0 + uSeed + uTime * 0.02;
-                            float n = fbm(p, 5);
-                            float n2 = fbm(p * 2.0 + 10.0, 3);
-
-                            vec3 col = uColor;
-
-                            if (uStyle == 0) { // ocean
-                              vec3 deep = vec3(0.0, 0.1, 0.2);
-                              vec3 mid  = vec3(0.0, 0.63, 0.84);
-                              vec3 light = vec3(0.5, 1.0, 0.83);
-                              float d = n;
-                              col = d < 0.3 ? mix(deep, mid, d * 3.33)
-                                  : d < 0.7 ? mix(mid, light, (d - 0.3) * 2.5)
-                                            : mix(light, vec3(1.0), (d - 0.7) * 3.0);
-                              col *= 0.8 + 0.2 * sin(p.x * 12.0 + n * 6.0);
-                            } else if (uStyle == 1) { // crystal
-                              vec3 c1 = vec3(0.3, 0.0, 0.6);
-                              vec3 c2 = vec3(0.54, 0.17, 0.89);
-                              vec3 c3 = vec3(0.87, 0.63, 0.87);
-                              col = n < 0.3 ? mix(c1, c2, n * 3.33)
-                                  : n < 0.6 ? mix(c2, c3, (n - 0.3) * 3.33)
-                                            : mix(c3, vec3(1.0), (n - 0.6) * 2.5);
-                              float edge = abs(sin(dot(p, vec3(20.0)) + n * 10.0));
-                              col *= edge > 0.9 ? 1.2 : (edge > 0.7 ? 1.05 : 1.0);
-                            } else if (uStyle == 2) { // desert
-                              vec3 c1 = vec3(0.55, 0.27, 0.07);
-                              vec3 c2 = vec3(0.8, 0.53, 0.0);
-                              vec3 c3 = vec3(1.0, 0.84, 0.0);
-                              col = n < 0.3 ? mix(c1, c2, n * 3.33)
-                                  : n < 0.6 ? mix(c2, c3, (n - 0.3) * 3.33)
-                                            : mix(c3, vec3(1.0), (n - 0.6) * 2.5);
-                              col *= 0.85 + 0.3 * (0.5 + 0.5 * sin(p.y * 20.0 + n * 6.0));
-                            } else if (uStyle == 3) { // nebula
-                              vec3 c1 = vec3(0.29, 0.0, 0.51);
-                              vec3 c2 = vec3(0.54, 0.17, 0.89);
-                              vec3 c3 = vec3(1.0, 0.41, 0.71);
-                              float m = n * 0.6 + n2 * 0.4;
-                              col = m < 0.35 ? mix(c1, c2, m * 2.86)
-                                  : m < 0.65 ? mix(c2, c3, (m - 0.35) * 3.33)
-                                             : mix(c3, vec3(1.0), (m - 0.65) * 2.86);
-                              col *= pow(n, 2.0) * 0.5 + 0.5;
-                            } else if (uStyle == 4) { // forest
-                              vec3 c1 = vec3(0.0, 0.39, 0.0);
-                              vec3 c2 = vec3(0.13, 0.55, 0.13);
-                              vec3 c3 = vec3(0.56, 0.93, 0.56);
-                              col = n < 0.4 ? mix(c1, c2, n * 2.5)
-                                  : n < 0.7 ? mix(c2, c3, (n - 0.4) * 3.33)
-                                            : mix(c3, vec3(0.68, 1.0, 0.68), (n - 0.7) * 3.33);
-                              col *= 0.9 + 0.1 * sin(p.x * 10.0 + n * 5.0);
-                            } else { // lava
-                              vec3 c1 = vec3(0.1, 0.0, 0.0);
-                              vec3 c2 = vec3(0.55, 0.0, 0.0);
-                              vec3 c3 = vec3(1.0, 0.27, 0.0);
-                              vec3 c4 = vec3(1.0, 1.0, 0.0);
-                              col = n < 0.4 ? mix(c1, c2, n * 2.5)
-                                  : n < 0.7 ? mix(c2, c3, (n - 0.4) * 3.33)
-                                            : mix(c3, c4, (n - 0.7) * 3.33);
-                              float crack = abs(sin(dot(p, vec3(12.0, 8.0, 10.0)) + n * 10.0));
-                              if (crack > 0.85) {
-                                float glow = (crack - 0.85) * 6.67;
-                                col = mix(col, vec3(1.0, 0.6, 0.0), glow);
-                              }
-                            }
-
+                            vec3 p = normalize(vPos) + uSeed;
+                            vec2 uv = vec2(atan(p.z, p.x), asin(p.y));
+                            vec2 grid = floor(uv * 12.0);
+                            vec2 frac = fract(uv * 12.0);
+                            float line = 0.0;
+                            if (frac.x < 0.08 || frac.y < 0.08) line = 1.0;
+                            float node = 0.0;
+                            if (frac.x < 0.15 && frac.y < 0.15) node = 1.0;
+                            float pulse = sin(uTime * 3.0 + grid.x * 1.5 + grid.y * 2.0) * 0.5 + 0.5;
+                            vec3 col = vec3(0.02, 0.0, 0.0);
+                            if (line > 0.5) col = uColor * 0.6;
+                            if (node > 0.5) col = vec3(1.0, 0.9, 0.5) * (0.5 + pulse * 0.5);
+                            col += uColor * line * pulse * 0.4;
                             float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
                             col *= 0.4 + 0.6 * diff;
                             gl_FragColor = vec4(col, 1.0);
                           }
                       \`
                   });
+
+                  const sphere = new THREE.Mesh(new THREE.SphereGeometry(size, 64, 64), material);
+                  group.add(sphere);
+
+                  const wireGeo = new THREE.SphereGeometry(size * 1.02, 32, 32);
+                  const wireMat = new THREE.MeshBasicMaterial({ color: color, wireframe: true, transparent: true, opacity: 0.08 });
+                  group.add(new THREE.Mesh(wireGeo, wireMat));
+
+                  return { group, material };
               }
 
-              // --- 大气辉光 ---
-              function createAtmosphere(size, colorHex) {
-                  const geo = new THREE.SphereGeometry(size * 1.18, 64, 64);
-                  const glow = new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), 0.3);
-                  const mat = new THREE.ShaderMaterial({
-                      vertexShader: 'varying vec3 vNormal; void main() { vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-                      fragmentShader: 'varying vec3 vNormal; uniform vec3 uColor; void main() { float intensity = pow(0.72 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0); gl_FragColor = vec4(uColor, 1.0) * intensity; }',
-                      uniforms: { uColor: { value: glow } },
-                      blending: THREE.AdditiveBlending,
-                      side: THREE.BackSide,
+              // --- 04 Hologram 全息星球 ---
+              function createHologramPlanet(size, color, seed) {
+                  const group = new THREE.Group();
+                  const baseColor = new THREE.Color(color);
+
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 512; canvas.height = 512;
+                  const ctx = canvas.getContext('2d');
+                  ctx.fillStyle = 'rgba(0,0,0,0)';
+                  ctx.fillRect(0, 0, 512, 512);
+                  ctx.strokeStyle = 'rgba(0, 255, 255, 0.3)';
+                  ctx.lineWidth = 1;
+                  for (let i = 0; i <= 32; i++) {
+                      const y = i * 16;
+                      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+                  }
+                  for (let i = 0; i <= 32; i++) {
+                      const x = i * 16;
+                      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+                  }
+
+                  const texture = new THREE.CanvasTexture(canvas);
+                  texture.wrapS = THREE.RepeatWrapping;
+                  texture.wrapT = THREE.RepeatWrapping;
+
+                  const material = new THREE.ShaderMaterial({
+                      uniforms: {
+                          uTime: { value: 0 },
+                          uTexture: { value: texture },
+                          uColor: { value: baseColor },
+                          uSeed: { value: seed }
+                      },
+                      vertexShader: \`
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+                          void main() {
+                            vUv = uv;
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                          }
+                      \`,
+                      fragmentShader: \`
+                          uniform float uTime;
+                          uniform sampler2D uTexture;
+                          uniform vec3 uColor;
+                          uniform float uSeed;
+                          varying vec2 vUv;
+                          varying vec3 vNormal;
+
+                          void main() {
+                            vec2 uv = vUv * 4.0;
+                            vec3 grid = texture2D(uTexture, uv).rgb;
+                            float scan = 0.5 + 0.5 * sin(vUv.y * 100.0 - uTime * 5.0);
+                            float scanLine = smoothstep(0.0, 0.1, scan);
+                            vec3 col = uColor * (0.2 + 0.3 * grid.r) * (0.7 + 0.3 * scanLine);
+                            col += uColor * 0.05;
+                            float fresnel = pow(1.0 - abs(dot(vNormal, normalize(vec3(0.0, 0.0, 1.0)))), 2.0);
+                            col += uColor * fresnel * 0.4;
+                            gl_FragColor = vec4(col, 0.85);
+                          }
+                      \`,
                       transparent: true,
+                      side: THREE.DoubleSide,
+                      blending: THREE.AdditiveBlending,
                       depthWrite: false
                   });
-                  return new THREE.Mesh(geo, mat);
+
+                  const sphere = new THREE.Mesh(new THREE.SphereGeometry(size, 64, 64), material);
+                  group.add(sphere);
+
+                  const ringGeo = new THREE.TorusGeometry(size * 1.3, size * 0.02, 16, 64);
+                  const ringMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.3 });
+                  const ring = new THREE.Mesh(ringGeo, ringMat);
+                  ring.rotation.x = Math.PI / 2;
+                  group.add(ring);
+
+                  return { group, material };
               }
 
-              // --- 新版 createBandedPlanet（返回 material） ---
-              function createBandedPlanet(baseHex, size, seed, style) {
+              // --- 05 Quantum 量子星球 ---
+              function createQuantumPlanet(size, color, seed) {
                   const group = new THREE.Group();
+                  const baseColor = new THREE.Color(color);
+
+                  const particleCount = 800;
+                  const positions = new Float32Array(particleCount * 3);
+                  const colors = new Float32Array(particleCount * 3);
+                  const speeds = new Float32Array(particleCount);
+
+                  for (let i = 0; i < particleCount; i++) {
+                      const d = new THREE.Vector3().randomDirection().multiplyScalar(size * (0.8 + Math.random() * 0.5));
+                      positions[i * 3] = d.x; positions[i * 3 + 1] = d.y; positions[i * 3 + 2] = d.z;
+                      const c = baseColor.clone().lerp(new THREE.Color(0xffffff), Math.random() * 0.5);
+                      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+                      speeds[i] = 0.5 + Math.random() * 2.0;
+                  }
+
+                  const geo = new THREE.BufferGeometry();
+                  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                  geo.setAttribute('speed', new THREE.BufferAttribute(speeds, 1));
+
+                  const material = new THREE.ShaderMaterial({
+                      uniforms: {
+                          uTime: { value: 0 },
+                          uSize: { value: size * 0.08 }
+                      },
+                      vertexShader: \`
+                          attribute float speed;
+                          attribute vec3 color;
+                          varying vec3 vColor;
+                          uniform float uTime;
+                          uniform float uSize;
+                          void main() {
+                            vColor = color;
+                            vec3 p = position;
+                            float t = uTime * speed;
+                            p = vec3(
+                              p.x * cos(t) - p.z * sin(t),
+                              p.y,
+                              p.x * sin(t) + p.z * cos(t)
+                            );
+                            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                            gl_Position = projectionMatrix * mv;
+                            gl_PointSize = uSize * (300.0 / -mv.z);
+                          }
+                      \`,
+                      fragmentShader: \`
+                          varying vec3 vColor;
+                          void main() {
+                            float d = length(gl_PointCoord - 0.5);
+                            if (d > 0.5) discard;
+                            float a = smoothstep(0.5, 0.0, d);
+                            gl_FragColor = vec4(vColor, a);
+                          }
+                      \`,
+                      transparent: true,
+                      blending: THREE.AdditiveBlending,
+                      depthWrite: false
+                  });
+
+                  const points = new THREE.Points(geo, material);
+                  group.add(points);
+
+                  const coreMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.15 });
+                  const core = new THREE.Mesh(new THREE.SphereGeometry(size * 0.3, 16, 16), coreMat);
+                  group.add(core);
+
+                  return { group, material };
+              }
+
+              // --- 06 Neural 神经网络星球 ---
+              function createNeuralPlanet(size, color, seed) {
+                  const group = new THREE.Group();
+                  const baseColor = new THREE.Color(color);
+
+                  const nodeCount = 120;
+                  const nodePositions = [];
+                  for (let i = 0; i < nodeCount; i++) {
+                      nodePositions.push(new THREE.Vector3().randomDirection().multiplyScalar(size * 0.95));
+                  }
+
+                  const nodeGeo = new THREE.BufferGeometry();
+                  const nodePosArr = new Float32Array(nodeCount * 3);
+                  for (let i = 0; i < nodeCount; i++) {
+                      nodePosArr[i * 3] = nodePositions[i].x;
+                      nodePosArr[i * 3 + 1] = nodePositions[i].y;
+                      nodePosArr[i * 3 + 2] = nodePositions[i].z;
+                  }
+                  nodeGeo.setAttribute('position', new THREE.BufferAttribute(nodePosArr, 3));
+                  const nodeMat = new THREE.PointsMaterial({ color: color, size: size * 0.1, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+                  group.add(new THREE.Points(nodeGeo, nodeMat));
+
+                  const linePositions = [];
+                  for (let i = 0; i < nodeCount; i++) {
+                      const connections = 2 + Math.floor(Math.random() * 3);
+                      for (let j = 0; j < connections; j++) {
+                          const k = Math.floor(Math.random() * nodeCount);
+                          if (k === i) continue;
+                          const a = nodePositions[i];
+                          const b = nodePositions[k];
+                          if (a.distanceTo(b) < size * 1.2) {
+                              linePositions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+                          }
+                      }
+                  }
+
+                  const lineGeo = new THREE.BufferGeometry();
+                  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+                  const lineMat = new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.15 });
+                  group.add(new THREE.LineSegments(lineGeo, lineMat));
+
+                  const material = new THREE.ShaderMaterial({
+                      uniforms: { uTime: { value: 0 }, uColor: { value: baseColor } },
+                      vertexShader: \`
+                          varying vec3 vPos;
+                          varying vec3 vNormal;
+                          void main() {
+                            vPos = position;
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                          }
+                      \`,
+                      fragmentShader: \`
+                          uniform float uTime;
+                          uniform vec3 uColor;
+                          varying vec3 vPos;
+                          varying vec3 vNormal;
+
+                          void main() {
+                            vec3 p = normalize(vPos);
+                            float pulse = sin(p.x * 10.0 + uTime * 3.0) * sin(p.y * 10.0 + uTime * 2.0) * sin(p.z * 10.0 + uTime * 2.5);
+                            float glow = smoothstep(0.3, 1.0, pulse) * 0.3;
+                            vec3 col = uColor * glow;
+                            float diff = max(dot(vNormal, normalize(vec3(5.0, 3.0, 5.0))), 0.0);
+                            col += uColor * 0.05 * diff;
+                            gl_FragColor = vec4(col, 0.9);
+                          }
+                      \`,
+                      transparent: true,
+                      blending: THREE.AdditiveBlending,
+                      depthWrite: false
+                  });
+
+                  const core = new THREE.Mesh(new THREE.SphereGeometry(size * 0.98, 64, 64), material);
+                  group.add(core);
+
+                  return { group, material };
+              }
+
+              // ============================================================
+              // 星球工厂：根据类型 + 参数创建
+              // ============================================================
+              function createDataPlanet(type, size, color, seedStr, options = {}) {
+                  let h = 0;
+                  for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
+                  const seed = (h % 1000) / 1000;
+
+                  const creators = {
+                      matrix: createMatrixPlanet,
+                      glitch: createGlitchPlanet,
+                      circuit: createCircuitPlanet,
+                      hologram: createHologramPlanet,
+                      quantum: createQuantumPlanet,
+                      neural: createNeuralPlanet
+                  };
+
+                  const creator = creators[type] || createMatrixPlanet;
+                  const result = creator(size, color, seed);
 
                   const hit = new THREE.Mesh(
-                      new THREE.SphereGeometry(size * 1.1, 32, 32),
+                      new THREE.SphereGeometry(size * 1.15, 32, 32),
                       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
                   );
-                  group.add(hit);
+                  result.group.add(hit);
 
-                  const geometry = new THREE.SphereGeometry(size, 96, 96);
-                  const material = createPlanetMaterial(baseHex, style, seed);
-                  const planet = new THREE.Mesh(geometry, material);
-                  group.add(planet);
-
-                  const atmosphere = createAtmosphere(size, baseHex);
-                  group.add(atmosphere);
-
-                  return { group, hit, material };
-              }
-
-              // --- 土星纹理 ---
-              function createSaturnTexture() {
-                  const canvas = document.createElement('canvas');
-                  canvas.width = 1024; canvas.height = 512;
-                  const ctx = canvas.getContext('2d');
-                  ctx.fillStyle = '#e3d1a9'; ctx.fillRect(0, 0, 1024, 512);
-                  for (let i = 0; i < 50; i++) {
-                      const y = Math.random() * 512; const h = Math.random() * 20 + 5;
-                      const opacity = Math.random() * 0.3;
-                      ctx.fillStyle = 'rgba(180, 150, 100, ' + opacity + ')';
-                      ctx.fillRect(0, y, 1024, h);
-                  }
-                  for (let i = 0; i < 200; i++) {
-                      ctx.fillStyle = 'rgba(100, 70, 40, ' + (Math.random() * 0.2) + ')';
-                      ctx.beginPath(); ctx.ellipse(Math.random() * 1024, Math.random() * 512, Math.random() * 30, Math.random() * 10, 0, 0, Math.PI * 2); ctx.fill();
-                  }
-                  return new THREE.CanvasTexture(canvas);
-              }
-
-              function createRingTexture() {
-                  const canvas = document.createElement('canvas');
-                  canvas.width = 1024; canvas.height = 128;
-                  const ctx = canvas.getContext('2d');
-                  ctx.clearRect(0, 0, 1024, 128);
-                  for (let i = 0; i < 1024; i++) {
-                      let alpha = Math.abs(Math.sin(i * 0.05)) * 0.5 + 0.1;
-                      if (Math.random() > 0.95) alpha = 0.02;
-                      ctx.fillStyle = 'rgba(220, 210, 190, ' + alpha + ')';
-                      ctx.fillRect(i, 0, 1, 128);
-                  }
-                  return new THREE.CanvasTexture(canvas);
+                  return { group: result.group, material: result.material, hit };
               }
 
               // --- 粒子太阳 ---
@@ -346,23 +628,34 @@ export default {
               const sun = createParticleSun(2.5, '#ffaa00');
               scene.add(sun);
 
-              // --- 15 颗星球配置（每颗独立风格） ---
+              // --- 15 颗星球：6 种数据世界，每颗独立参数 ---
               const planetsData = [
-                  { name: "哔哩哔哩", url: "https://bilibili.com", style: 'ocean',   color: '#00a1d6', size: 0.9, x: 7, y: 3, z: 4 },
-                  { name: "GitHub", url: "https://github.com/COOKIE-521-lover", style: 'crystal', color: '#ffffff', size: 0.7, x: -6, y: 5, z: -2 },
-                  { name: "个人博客", url: "/blog", style: 'desert', color: '#ff6600', size: 0.8, x: 5, y: -6, z: 7 },
-                  { name: "联系我", url: "mailto:test@test.com", style: 'forest', color: '#2ecc71', size: 0.6, x: -8, y: -4, z: -5 },
-                  { name: "关于我", url: "#", style: 'nebula', color: '#9b59b6', size: 1.0, x: 0, y: 9, z: -7 },
-                  { name: "待探索", url: "", style: 'lava', color: '#e91e63', size: 0.8, x: 10, y: -2, z: 8 },
-                  { name: "待探索", url: "", style: 'ocean', color: '#03a9f4', size: 0.9, x: -3, y: 12, z: 4 },
-                  { name: "待探索", url: "", style: 'crystal', color: '#ff9800', size: 0.7, x: 6, y: 8, z: -9 },
-                  { name: "待探索", url: "", style: 'desert', color: '#4caf50', size: 0.8, x: -12, y: -3, z: -4 },
-                  { name: "待探索", url: "", style: 'forest', color: '#ffc107', size: 0.6, x: 4, y: -11, z: -5 },
-                  { name: "待探索", url: "", style: 'nebula', color: '#673ab7', size: 0.9, x: -9, y: 2, z: 10 },
-                  { name: "待探索", url: "", style: 'lava', color: '#00bcd4', size: 0.7, x: 13, y: 4, z: -2 },
-                  { name: "待探索", url: "", style: 'ocean', color: '#f44336', size: 0.8, x: -5, y: -9, z: 8 },
-                  { name: "待探索", url: "", style: 'crystal', color: '#8bc34a', size: 0.6, x: 2, y: 6, z: 13 },
-                  { name: "待探索", url: "", style: 'desert', color: '#ff5722', size: 0.9, x: -14, y: 6, z: -6 }
+                  // 01 Matrix 数据矩阵
+                  { name: "哔哩哔哩", url: "https://bilibili.com", type: 'matrix', color: '#00d4aa', size: 0.9, x: 7, y: 3, z: 4, rotSpeed: 0.008 },
+                  { name: "GitHub", url: "https://github.com/COOKIE-521-lover", type: 'matrix', color: '#00ff88', size: 0.7, x: -6, y: 5, z: -2, rotSpeed: 0.012 },
+                  { name: "代码仓库", url: "", type: 'matrix', color: '#00a1d6', size: 0.8, x: 10, y: -2, z: 8, rotSpeed: 0.006 },
+
+                  // 02 Glitch 故障星球
+                  { name: "个人博客", url: "/blog", type: 'glitch', color: '#ff44cc', size: 0.85, x: 5, y: -6, z: 7, rotSpeed: 0.015 },
+                  { name: "错误日志", url: "", type: 'glitch', color: '#cc44ff', size: 0.65, x: -3, y: 12, z: 4, rotSpeed: 0.02 },
+
+                  // 03 Circuit 电路星球
+                  { name: "联系我", url: "mailto:test@test.com", type: 'circuit', color: '#ff6600', size: 0.75, x: -8, y: -4, z: -5, rotSpeed: 0.005 },
+                  { name: "硬件", url: "", type: 'circuit', color: '#ff3300', size: 0.6, x: 4, y: -11, z: -5, rotSpeed: 0.007 },
+
+                  // 04 Hologram 全息星球
+                  { name: "关于我", url: "#", type: 'hologram', color: '#44ddff', size: 1.0, x: 0, y: 9, z: -7, rotSpeed: 0.004 },
+                  { name: "全息投影", url: "", type: 'hologram', color: '#00bcd4', size: 0.7, x: 13, y: 4, z: -2, rotSpeed: 0.006 },
+
+                  // 05 Quantum 量子星球
+                  { name: "待探索", url: "", type: 'quantum', color: '#ffcc00', size: 0.8, x: 6, y: 8, z: -9, rotSpeed: 0.01 },
+                  { name: "量子计算", url: "", type: 'quantum', color: '#ffaa00', size: 0.9, x: -9, y: 2, z: 10, rotSpeed: 0.008 },
+                  { name: "粒子", url: "", type: 'quantum', color: '#e91e63', size: 0.65, x: 2, y: 6, z: 13, rotSpeed: 0.012 },
+
+                  // 06 Neural 神经网络星球
+                  { name: "AI 模型", url: "", type: 'neural', color: '#2ecc71', size: 0.85, x: -12, y: -3, z: -4, rotSpeed: 0.006 },
+                  { name: "深度学习", url: "", type: 'neural', color: '#4caf50', size: 0.7, x: -5, y: -9, z: 8, rotSpeed: 0.009 },
+                  { name: "神经网络", url: "", type: 'neural', color: '#8bc34a', size: 0.75, x: -14, y: 6, z: -6, rotSpeed: 0.007 }
               ];
 
               const planets = [];
@@ -373,14 +666,15 @@ export default {
               const tooltip = document.getElementById('tooltip');
 
               planetsData.forEach(data => {
-                  const { group, hit, material } = createBandedPlanet(
-                      data.color,
+                  const { group, material, hit } = createDataPlanet(
+                      data.type,
                       data.size,
+                      data.color,
                       data.name + '|' + data.color,
-                      data.style
+                      data
                   );
                   group.position.set(data.x, data.y, data.z);
-                  hit.userData = { name: data.name, url: data.url };
+                  hit.userData = { name: data.name, url: data.url, rotSpeed: data.rotSpeed || 0.01 };
                   scene.add(group);
                   planetGroups.push(group);
                   planets.push(hit);
@@ -390,13 +684,12 @@ export default {
               // --- 土星 ---
               const saturn = new THREE.Mesh(
                   new THREE.SphereGeometry(3, 64, 64),
-                  new THREE.MeshStandardMaterial({ map: createSaturnTexture(), roughness: 0.8, metalness: 0.1 })
+                  new THREE.MeshStandardMaterial({ color: '#e3d1a9', roughness: 0.8, metalness: 0.1, emissive: '#332211', emissiveIntensity: 0.1 })
               );
               saturn.position.set(-11, 1, 6);
               saturn.rotation.z = 0.3;
               saturn.rotation.x = 0.2;
               scene.add(saturn);
-              saturn.add(createAtmosphere(3, '#e3d1a9'));
 
               const ringGeo = new THREE.RingGeometry(4, 7, 128);
               const ringPos = ringGeo.attributes.position;
@@ -408,11 +701,21 @@ export default {
                   ringUv.setXY(i, (r - 4) / (7 - 4), 0.5);
               }
               ringUv.needsUpdate = true;
+              const ringCanvas = document.createElement('canvas');
+              ringCanvas.width = 1024; ringCanvas.height = 128;
+              const rCtx = ringCanvas.getContext('2d');
+              rCtx.clearRect(0, 0, 1024, 128);
+              for (let i = 0; i < 1024; i++) {
+                  let alpha = Math.abs(Math.sin(i * 0.05)) * 0.5 + 0.1;
+                  if (Math.random() > 0.95) alpha = 0.02;
+                  rCtx.fillStyle = 'rgba(220, 210, 190, ' + alpha + ')';
+                  rCtx.fillRect(i, 0, 1, 128);
+              }
               const ringMat = new THREE.MeshBasicMaterial({
-                  map: createRingTexture(),
+                  map: new THREE.CanvasTexture(ringCanvas),
                   side: THREE.DoubleSide,
                   transparent: true,
-                  opacity: 0.8,
+                  opacity: 0.7,
                   depthWrite: false
               });
               const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -462,8 +765,9 @@ export default {
                   saturn.rotation.y += 0.003;
 
                   planetGroups.forEach((planet, index) => {
-                      planet.rotation.y += 0.01;
-                      planet.position.y += Math.sin(time * 2 + index) * 0.005;
+                      const speed = planets[index].userData.rotSpeed || 0.01;
+                      planet.rotation.y += speed;
+                      planet.position.y += Math.sin(time * 2 + index) * 0.004;
                   });
 
                   planetMaterials.forEach(mat => {
