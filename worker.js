@@ -1093,7 +1093,7 @@ const planetsData = [
   },
   {
     name: "个人博客",
-    url: "/blog",
+    url: "https://blog.wsh.observer/",
     color: "#ff6600",
     size: 0.8,
     x: 5, y: -6, z: 7,
@@ -1101,7 +1101,7 @@ const planetsData = [
   },
   {
     name: "联系我",
-    url: "mailto:test@test.com",
+    url: "https://special-days-318537.framer.app/",
     color: "#2ecc71",
     size: 0.6,
     x: -8, y: -4, z: -5,
@@ -1124,16 +1124,16 @@ const planetsData = [
     style: "glitch"
   },
   {
-    name: "待探索",
-    url: "",
+    name: "cloudflare",
+    url: "https://www.cloudflare.com/",
     color: "#03a9f4",
     size: 0.9,
     x: -3, y: 12, z: 4,
     style: "hologram"
   },
   {
-    name: "待探索",
-    url: "",
+    name: "大肥鱼",
+    url: "https://chat.deepseek.com/",
     color: "#ff9800",
     size: 0.7,
     x: 6, y: 8, z: -9,
