@@ -1239,7 +1239,7 @@ const linkPairs = new Set();
 
 function addLinkPair(i, j, isBackbone = false) {
   if (i === j) return;
-  const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+  const key = i < j ? (i + '-' + j) : (j + '-' + i);
   if (linkPairs.has(key)) return;
   linkPairs.add(key);
 
