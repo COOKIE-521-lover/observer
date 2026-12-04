@@ -559,7 +559,7 @@ function createAtmosphere(size, colorHex, power = 3.2, intensityScale = 0.85) {
       '  vNormal = normalize(normalMatrix * normal);',
       '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
       '}'
-    ].join('\n'),
+].join('\\n'),
 
     fragmentShader: [
       'varying vec3 vNormal;',
@@ -571,8 +571,7 @@ function createAtmosphere(size, colorHex, power = 3.2, intensityScale = 0.85) {
       '  float intensity = pow(rim, uPower) * uIntensity;',
       '  gl_FragColor = vec4(uColor, 1.0) * intensity;',
       '}'
-    ].join('\n'),
-
+].join('\\n'),
     uniforms: {
       uColor: { value: glow },
       uPower: { value: power },
@@ -909,7 +908,7 @@ const SUN_VERT = [
   '  gl_Position = projectionMatrix * mv;',
   '  gl_PointSize = uPointSize * aSize * (uScale / max(0.1, -mv.z));',
   '}'
-].join('\n');
+].join('\\n');
 
 const SUN_FRAG = [
   'varying vec3 vColor;',
@@ -919,7 +918,7 @@ const SUN_FRAG = [
   '  if (a <= 0.0) discard;',
   '  gl_FragColor = vec4(vColor, a);',
   '}'
-].join('\n');
+].join('\\n');
 
 function createParticleSun(radius, colorHex) {
   const count = 9000;
